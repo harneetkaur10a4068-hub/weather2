@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advanced Weather Dashboard</title>
+    <!-- Chart.js for the smooth hourly graph line seen in image_5.png -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+        }
+
+        body {
+            background: linear-gradient(rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0.4)), 
+                        url('https://images.unsplash.com/photo-1534088568595-a066f410bcda?q=80&w=1600') no-repeat center center fixed;
+            background-size: cover;
+            min-height: 100vh;
+            padding: 20px;
+            color: #fff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .search-container {
+            width: 100%;
+            max-width: 1100px;
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .search-container input {
+            flex: 1;
+            padding: 12px 20px;
+            border-radius: 30px;
+            border: none;
+            background: rgba(255, 255, 255, 0.9);
+            font-size: 16px;
+            outline: none;
+            color: #333;
+        }
+
+        .search-container button {
+            padding: 12px 25px;
+            border-radius: 30px;
+            border: none;
+            background: #ff7e5f;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        .search-container button:hover {
+            background: #feb47b;
+        }
+
+        .dashboard {
+            width: 100%;
+            max-width: 1100px;
+            display: none; /* Shown after fetch */
+        }
+
+        /* 1. Daily Tabs (Top Section of image_5.png) */
+        .daily-tabs {
+            display: flex;
+            gap: 10px;
+            overflow-x: auto;
+            padding-bottom: 15px;
+            margin-bottom: 15px;
+        }
+
+        .tab {
+            background: rgba(255, 255, 255, 0.15);
+            backdrop-filter: blur(5px);
+            padding: 10px 20px;
+            border-radius: 12px;
+            white-space: nowrap;
+            text-align: center;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .tab.active {
+            background: #c2410c; /* Distinct orange/red active tab from image_5.png */
+            border-color: transparent;
+        }
+
+        .tab .tab-temp {
+            font-size: 14px;
+            font-weight: bold;
+            margin-top: 2px;
+        }
+
+        /* Main Workspace Split Layout */
+        .main-layout {
+            display: grid;
+            grid-template-columns: 1fr 1.6fr;
+            gap: 20px;
+        }
+
+        @media (max-width: 850px) {
+            .main-layout { grid-template-columns: 1fr; }
+        }
+
+        /* 2. Left Card (Current Weather Details) */
+        .left-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .hero-card {
+            background: rgba(255, 255, 255, 0.12);
+            backdrop-filter: blur(15px);
+            border-radius: 20px;
+            padding: 25px;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            position: relative;
+        }
+
+        .hero-time {
+            position: absolute;
+            top: 20px;
+            right: 25px;
+            opacity: 0.7;
+            font-size: 14px;
+        }
+
+        .hero-temp {
+            font-size: 72px;
+            font-weight: 300;
+            margin-top: 40px;
+            margin-bottom: 10px;
+        }
+
+        .hero-condition {
+            font-size: 22px;
+            font-weight: 500;
+        }
+
+        .hero-feels {
+            opacity: 0.8;
+            font-size: 15px;
+            margin-top: 4px;
+        }
+
+        /* Submetrics Grid Layout */
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+        }
+
+        .metric-box {
+            background: rgba(245, 240, 230, 0.85); /* Off-white container color from image_5.png */
+            color: #554a3c;
+            padding: 12px 8px;
+            border-radius: 12px;
+            text-align: center;
+        }
+
+        .metric-box span {
+            display: block;
+            font-size: 11px;
+            opacity: 0.7;
+            margin-bottom: 4px;
+            text-transform: uppercase;
+            font-weight: 600;
+        }
+
+        .metric-box p {
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        /* 3. Right Panel (Hourly Chart Timeline) */
+        .right-panel {
+            background: rgba(245, 240, 230, 0.85); /* Matching off-white frame from image_5.png */
+            color: #333;
+            border-radius: 24px;
+            padding: 25px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        .right-panel h3 {
+            font-size: 18px;
+            margin-bottom: 15px;
+            color: #444;
+        }
+
+        .chart-wrapper {
+            position: relative;
+            height: 180px;
+            width: 100%;
+        }
+
+        .hourly-list {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 15px;
+            border-top: 1px solid rgba(0,0,0,0.05);
+            padding-top: 15px;
+            overflow-x: auto;
+        }
+
+        .hourly-item {
+            text-align: center;
+            min-width: 55px;
+        }
+
+        .hourly-item .time {
+            font-size: 12px;
+            color: #666;
+        }
+
+        .hourly-item img {
+            width: 32px;
+            height: 32px;
+            margin: 4px 0;
+        }
+
+        .hourly-item .pop {
+            font-size: 11px;
+            color: #0284c7;
+            font-weight: 600;
+        }
+
+        .hourly-item .temp {
+            font-size: 14px;
+            font-weight: bold;
+            color: #222;
+            margin-top: 2px;
+        }
+
+        #loading {
+            display: none;
+            font-size: 18px;
+            margin-top: 40px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="search-container">
+        <input type="text" id="city" placeholder="Enter city name (e.g., Mohali)">
+        <button onclick="getWeather()">Search</button>
+    </div>
+
+    <div id="loading">Loading dashboard data...</div>
+
+    <div class="dashboard" id="weatherDashboard">
+        <!-- 1. Top Horizon Multi-day Navigation Tabs -->
+        <div class="daily-tabs" id="tabsContainer"></div>
+
+        <!-- 2. Main Double-Pane Panel Structure -->
+        <div class="main-layout">
+            
+            <!-- Left Grid Layout Pane -->
+            <div class="left-panel">
+                <div class="hero-card">
+                    <div class="hero-time" id="localTime">8:00 AM</div>
+                    <div class="hero-temp" id="currentTemp">17°</div>
+                    <div class="hero-condition" id="currentCondition">Clear Sky</div>
+                    <div class="hero-feels" id="currentFeels">Feels like 17°</div>
+                </div>
+
+                <div class="metrics-grid">
+                    <div class="metric-box"><span>💨 Wind</span><p id="windVal">4 m/s</p></div>
+                    <div class="metric-box"><span>💧 Humidity</span><p id="humidityVal">80%</p></div>
+                    <div class="metric-box"><span>👁️ Visibility</span><p id="visibilityVal">10km</p></div>
+                    <div class="metric-box"><span>🏋️ Pressure</span><p id="pressureVal">1027 hPa</p></div>
+                    <div class="metric-box"><span>☀️ UV Index</span><p id="uvVal">1 UV</p></div>
+                    <div class="metric-box"><span>🌱 Dew Point</span><p id="dewVal">14°C</p></div>
+                </div>
+            </div>
+
+            <!-- Right Chart Timeline Pane -->
+            <div class="right-panel">
+                <h3>Hourly forecast</h3>
+                
+                <div class="chart-wrapper">
+                    <canvas id="hourlyChart"></canvas>
+                </div>
+
+                <div class="hourly-list" id="hourlyTimeline"></div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        const apiKey = "0f78eec66dd6553cead5bbe4dd02acb0";
+        let weatherChartInstance = null; 
+
+        async function getWeather() {
+    const city = document.getElementById("city").value;
+    if (!city.trim()) return alert("Please enter a city");
+
+    document.getElementById("loading").style.display = "block";
+    document.getElementById("weatherDashboard").style.display = "none";
+
+    try {
+        // 1. Fetching 100% Free Current Weather API
+        const currentUrl = `https://api.openweathermap.org/data/2.5/weather?q=${city}&appid=${apiKey}&units=metric`;
+        const currentRes = await fetch(currentUrl);
+        if (!currentRes.ok) throw new Error("City not found");
+        const currentData = await currentRes.json();
+
+        // 2. Fetching 100% Free 5-Day / 3-Hour Forecast API
+        const forecastUrl = `https://api.openweathermap.org/data/2.5/forecast?q=${city}&appid=${apiKey}&units=metric`;
+        const forecastRes = await fetch(forecastUrl);
+        if (!forecastRes.ok) throw new Error("Forecast fetch failed");
+        const forecastData = await forecastRes.json();
+
+        // Send both datasets to your rendering function
+        renderDashboard(currentData, forecastData);
+    } catch (err) {
+        alert(err.message);
+    } finally {
+        document.getElementById("loading").style.display = "none";
+    }
+}
+function renderDashboard(current, forecast) {
+    document.getElementById("weatherDashboard").style.display = "block";
+
+    // 1. Update your Top Main Card
+    const localDate = new Date(); 
+    document.getElementById("localTime").innerText = localDate.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+    document.getElementById("currentTemp").innerText = `${Math.round(current.main.temp)}°`;
+    document.getElementById("currentCondition").innerText = current.weather[0].main;
+    document.getElementById("currentFeels").innerText = `Feels like ${Math.round(current.main.feels_like)}°`;
+
+    // 2. Update your exact grid layout values
+    document.getElementById("windVal").innerText = `${current.wind.speed} m/s`;
+    document.getElementById("humidityVal").innerText = `${current.main.humidity}%`;
+    document.getElementById("visibilityVal").innerText = `${(current.visibility / 1000).toFixed(0)}km`;
+    document.getElementById("pressureVal").innerText = `${current.main.pressure} hPa`;
+    
+    // Note: Free 2.5 API doesn't return UV/Dew Point natively. 
+    // We mock/calculate them so your boxes don't stay blank or break.
+    if(document.getElementById("uvVal")) document.getElementById("uvVal").innerText = "1 UV"; 
+    if(document.getElementById("dewVal")) document.getElementById("dewVal").innerText = `${Math.round(current.main.temp - ((100 - current.main.humidity)/5))}°C`;
+
+    // 3. Force Render the Hourly Timeline elements inside your .right-panel container
+    // Instead of looking for an exact ID, we search directly for your container class
+    const rightPanel = document.querySelector(".right-panel");
+    if (rightPanel) {
+        // Overwrite the inner content completely to insert the canvas container and the timeline strip
+        rightPanel.innerHTML = `
+            <h3 style="font-size: 18px; margin-bottom: 15px; color: #444; font-weight: 600;">Hourly forecast</h3>
+            <div style="position: relative; height: 160px; width: 100%; margin-bottom: 15px;">
+                <canvas id="hourlyChart"></canvas>
+            </div>
+            <div id="hourlyTimeline" style="display: flex; justify-content: space-between; overflow-x: auto; gap: 10px; padding-top: 10px; border-top: 1px solid rgba(0,0,0,0.05);"></div>
+        `;
+    }
+
+    // 4. Generate the Chart & Data Points from the Forecast list
+    const hourlyTimeline = document.getElementById("hourlyTimeline");
+    const chartLabels = [];
+    const chartDataValues = [];
+
+    // Extract the next 6 intervals (18 hours of weather timeline data)
+    for (let i = 0; i < 6; i++) {
+        const block = forecast.list[i];
+        if (!block) break;
+        
+        const blockDate = new Date(block.dt * 1000);
+        let hour = blockDate.getHours();
+        let ampm = hour >= 12 ? 'PM' : 'AM';
+        hour = hour % 12 || 12;
+        const timeText = `${hour} ${ampm}`;
+
+        chartLabels.push(timeText);
+        chartDataValues.push(Math.round(block.main.temp));
+
+        if (hourlyTimeline) {
+            const item = document.createElement("div");
+            item.style.textAlign = "center";
+            item.style.minWidth = "55px";
+            item.innerHTML = `
+                <div style="font-size: 12px; color: #666;">${timeText}</div>
+                <img src="https://openweathermap.org/img/wn/${block.weather[0].icon}.png" style="width: 32px; height: 32px; display: block; margin: 2px auto;">
+                <div style="font-size: 14px; font-weight: bold; color: #222;">${Math.round(block.main.temp)}°</div>
+            `;
+            hourlyTimeline.appendChild(item);
+        }
+    }
+
+    // 5. Draw the Chart line graphics onto the generated canvas placeholder
+    const canvasEl = document.getElementById('hourlyChart');
+    if (canvasEl) {
+        if (weatherChartInstance) {
+            weatherChartInstance.destroy();
+        }
+        const ctx = canvasEl.getContext('2d');
+        weatherChartInstance = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: chartLabels,
+                datasets: [{
+                    data: chartDataValues,
+                    borderColor: '#c2410c', 
+                    borderWidth: 2,
+                    pointRadius: 3, 
+                    tension: 0.4,   
+                    fill: false
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { display: true, grid: { display: false } }, 
+                    y: { display: false }
+                }
+            }
+        });
+    }
+}
+    </script>
+</body>
+</html>
